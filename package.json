@@ -1,0 +1,13 @@
+{{
+  "name": "todo_api_1764407119-e2e",
+  "version": "0.1.0",
+  "description": "E2E tests for todo_api_1764407119",
+  "scripts": {{
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed"
+  }},
+  "devDependencies": {{
+    "@playwright/test": "^1.40.0"
+  }}
+}}

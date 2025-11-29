@@ -1,0 +1,76 @@
+name: Dependency Scan
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  schedule:
+    - cron: '0 0 * * 0'  # Weekly
+  workflow_dispatch:
+
+jobs:
+  dependency-scan:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect project type
+        id: detect
+        run: |
+          if [ -f "requirements.txt" ] || [ -f "pyproject.toml" ]; then
+            echo "type=python" >> $GITHUB_OUTPUT
+          elif [ -f "package.json" ]; then
+            echo "type=node" >> $GITHUB_OUTPUT
+          else
+            echo "type=other" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Setup Python
+        if: steps.detect.outputs.type == 'python'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Scan Python dependencies
+        if: steps.detect.outputs.type == 'python'
+        run: |
+          pip install safety pip-audit
+          if [ -f "requirements.txt" ]; then
+            safety check -r requirements.txt --json > safety-report.json || true
+            pip-audit -r requirements.txt --format json > pip-audit-report.json || true
+          fi
+        continue-on-error: true
+
+      - name: Setup Node.js
+        if: steps.detect.outputs.type == 'node'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Scan Node.js dependencies
+        if: steps.detect.outputs.type == 'node'
+        run: |
+          npm audit --json > npm-audit-report.json || true
+        continue-on-error: true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-reports
+          path: |
+            safety-report.json
+            pip-audit-report.json
+            npm-audit-report.json
+          retention-days: 30
+
+      - name: Notify webhook
+        if: always()
+        run: |
+          if [ -n "${{ secrets.WEBHOOK_URL }}" ]; then
+            curl -X POST "${{ secrets.WEBHOOK_URL }}" \
+              -H "Content-Type: application/json" \
+              -H "X-GitHub-Event: workflow_run" \
+              -d '{"workflow": "dependency-scan", "status": "${{ job.status }}", "repo": "${{ github.repository }}", "sha": "${{ github.sha }}", "run_id": "${{ github.run_id }}"}'
+          fi
